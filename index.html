@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Staging Log Aktivitas - Student Portal IPB</title>
+  <style>
+    :root { --navy: #023E5A; --gold: #FEC00F; --bg: #F4F7FA; --card: #FFFFFF; --border: #DCE3EC; }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: #1E293B; }
+    header { background: var(--navy); color: #fff; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 4px solid var(--gold); }
+    header h1 { margin: 0; font-size: 1.15rem; }
+    .container { max-width: 960px; margin: 24px auto; padding: 0 16px; display: grid; gap: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.04); }
+    .card h2 { margin-top: 0; font-size: 1.05rem; color: var(--navy); border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+    .full { grid-column: 1 / -1; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; color: #334155; }
+    input, select, textarea { width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.92rem; }
+    textarea { resize: vertical; min-height: 80px; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+    button { padding: 10px 18px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
+    .btn-primary { background: var(--navy); color: #fff; }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-export { background: var(--gold); color: #023E5A; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; margin-top: 10px; }
+    th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+    th { background: #EEF3F8; color: var(--navy); }
+    .badge { padding: 3px 8px; border-radius: 4px; font-size: 0.78rem; font-weight: 600; background: #E0F2FE; color: #0369A1; }
+    .hint { font-size: 0.78rem; color: #64748B; margin-top: 4px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Log Aktivitas Mahasiswa (Staging Portal)</h1>
+  <span style="font-size: 0.82rem; opacity: 0.9;">Kompatibel CSV Smart Auto-Log</span>
+</header>
+
+<div class="container">
+  <!-- Panel Pilih Aktivitas -->
+  <div class="card">
+    <h2>1. Pilih Kategori Aktivitas (Tab Spreadsheet)</h2>
+    <div class="grid-form">
+      <div>
+        <label for="aktivitasSelect">Aktivitas Tersimpan</label>
+        <select id="aktivitasSelect" onchange="handleActivityChange()">
+          <option value="PKL_PPKS">PKL - Pusat Penelitian Kelapa Sawit</option>
+          <option value="KKN_Inovasi">KKN-T Inovasi</option>
+          <option value="Organisasi">Organisasi / Kepanitiaan</option>
+          <option value="__NEW__">+ Tambah Tab Aktivitas Baru...</option>
+        </select>
+      </div>
+      <div id="newActivityBox" style="display:none;">
+        <label for="newActivityName">Nama Tab Baru (Tanpa Spasi)</label>
+        <input type="text" id="newActivityName" placeholder="Misal: Asisten_Praktikum">
+      </div>
+    </div>
+  </div>
+
+  <!-- Formulir Input Log -->
+  <div class="card">
+    <h2>2. Input Log Harian</h2>
+    <form id="logForm" onsubmit="submitLog(event)">
+      <div class="grid-form">
+        <div>
+          <label for="tanggal">Tanggal (YYYY-MM-DD)</label>
+          <input type="date" id="tanggal" required>
+        </div>
+        <div>
+          <label for="waktu_mulai">Waktu Mulai (24 Jam)</label>
+          <input type="time" id="waktu_mulai" value="08:00" required>
+        </div>
+        <div>
+          <label for="waktu_selesai">Waktu Selesai (24 Jam)</label>
+          <input type="time" id="waktu_selesai" value="16:00" required>
+        </div>
+        <div>
+          <label for="tipe">Tipe Kegiatan</label>
+          <select id="tipe" required>
+            <option value="Offline">Offline</option>
+            <option value="Online">Online</option>
+            <option value="Hybrid">Hybrid</option>
+          </select>
+        </div>
+        <div class="full">
+          <label for="lokasi">Lokasi / Instansi</label>
+          <input type="text" id="lokasi" value="Pusat Penelitian Kelapa Sawit Unit Bogor" required>
+        </div>
+        <div class="full">
+          <label for="keterangan">Keterangan / Ringkasan Kegiatan</label>
+          <textarea id="keterangan" placeholder="Tulis uraian kegiatan harian..." required></textarea>
+          <div class="hint">Tanda koma (,) akan otomatis dikonversi menjadi titik koma (;) agar format CSV tetap valid.</div>
+        </div>
+      </div>
+      <div class="actions">
+        <button type="submit" class="btn-primary" id="btnSubmit">Simpan ke Spreadsheet</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Tabel Pratinjau & Export CSV -->
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <h2 style="border:none; margin:0; padding:0;">3. Riwayat Log Tersimpan</h2>
+      <button type="button" class="btn-export" onclick="exportCSV()">Download CSV (Siap Auto-Log)</button>
+    </div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>tanggal</th>
+            <th>waktu_mulai</th>
+            <th>waktu_selesai</th>
+            <th>tipe</th>
+            <th>lokasi</th>
+            <th>keterangan</th>
+          </tr>
+        </thead>
+        <tbody id="logTableBody">
+          <tr><td colspan="6" style="text-align:center;">Memuat data...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  // GANTI URL DI BAWAH INI DENGAN URL WEB APP APPS SCRIPT MILIKMU
+  const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbweKt3kXtTKpdKiwpkrFZSHKzII5oaA-AVzbzBWlDznpnT9sQfWlXC5JNFDYRcMvVA9/exec';
+  let currentLogs = [];
+
+  document.getElementById('tanggal').valueAsDate = new Date();
+
+  function getActiveSheetName() {
+    const sel = document.getElementById('aktivitasSelect').value;
+    if (sel === '__NEW__') {
+      return document.getElementById('newActivityName').value.trim().replace(/\s+/g, '_') || 'Aktivitas_Baru';
+    }
+    return sel;
+  }
+
+  function handleActivityChange() {
+    const sel = document.getElementById('aktivitasSelect').value;
+    document.getElementById('newActivityBox').style.display = (sel === '__NEW__') ? 'block' : 'none';
+    if (sel !== '__NEW__') loadLogs();
+  }
+
+  async function loadLogs() {
+    const sheetName = getActiveSheetName();
+    const tbody = document.getElementById('logTableBody');
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Memuat data...</td></tr>';
+
+    try {
+      const res = await fetch(`${SCRIPT_URL}?sheetName=${encodeURIComponent(sheetName)}`);
+      const json = await res.json();
+      currentLogs = json.data || [];
+
+      if (currentLogs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Belum ada log pada aktivitas ini.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = currentLogs.map(row => `
+        <tr>
+          <td>${row.tanggal}</td>
+          <td>${row.waktu_mulai}</td>
+          <td>${row.waktu_selesai}</td>
+          <td><span class="badge">${row.tipe}</span></td>
+          <td>${row.lokasi}</td>
+          <td>${row.keterangan}</td>
+        </tr>
+      `).join('');
+    } catch (err) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:red;">Gagal memuat data. Pastikan SCRIPT_URL sudah benar.</td></tr>';
+    }
+  }
+
+  async function submitLog(e) {
+    e.preventDefault();
+    const btn = document.getElementById('btnSubmit');
+    btn.disabled = true;
+    btn.textContent = 'Menyimpan...';
+
+    const payload = {
+      sheetName: getActiveSheetName(),
+      tanggal: document.getElementById('tanggal').value,
+      waktu_mulai: document.getElementById('waktu_mulai').value,
+      waktu_selesai: document.getElementById('waktu_selesai').value,
+      tipe: document.getElementById('tipe').value,
+      lokasi: document.getElementById('lokasi').value.replace(/,/g, ';'),
+      keterangan: document.getElementById('keterangan').value.replace(/,/g, ';')
+    };
+
+    try {
+      // Menggunakan text/plain agar terhindar dari preflight CORS Apps Script
+      await fetch(SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      document.getElementById('keterangan').value = '';
+      await loadLogs();
+    } catch (err) {
+      alert('Terjadi kesalahan saat menyimpan log.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Simpan ke Spreadsheet';
+    }
+  }
+
+  function exportCSV() {
+    if (currentLogs.length === 0) {
+      alert('Tidak ada data untuk diekspor.');
+      return;
+    }
+    const headers = ['tanggal', 'waktu_mulai', 'waktu_selesai', 'tipe', 'lokasi', 'keterangan'];
+    const csvRows = [headers.join(',')];
+
+    currentLogs.forEach(row => {
+      const cleanRow = headers.map(h => String(row[h] || '').replace(/,/g, ';').replace(/\n/g, ' '));
+      csvRows.push(cleanRow.join(','));
+    });
+
+    const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${getActiveSheetName()}_SmartAutoLog.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  loadLogs();
+</script>
+</body>
+</html>
