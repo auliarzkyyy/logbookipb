@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Staging Log Aktivitas - Student Portal IPB</title>
   <style>
-    :root { --navy: #023E5A; --gold: #FEC00F; --bg: #F4F7FA; --card: #FFFFFF; --border: #DCE3EC; --green: #16A34A; }
+    :root { --navy: #023E5A; --gold: #FEC00F; --bg: #F4F7FA; --card: #FFFFFF; --border: #DCE3EC; --green: #16A34A; --red: #DC2626; }
     * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
     body { margin: 0; background: var(--bg); color: #1E293B; }
     header { background: var(--navy); color: #fff; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 4px solid var(--gold); }
     header h1 { margin: 0; font-size: 1.15rem; }
     .container { max-width: 960px; margin: 24px auto; padding: 0 16px; display: grid; gap: 20px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.04); }
-    .card h2 { margin-top: 0; font-size: 1.05rem; color: var(--navy); border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.04); transition: border-color 0.2s, box-shadow 0.2s; }
+    .card.editing-mode { border: 2px solid var(--gold); box-shadow: 0 4px 14px rgba(254, 192, 15, 0.22); }
+    .card h2 { margin-top: 0; font-size: 1.05rem; color: var(--navy); border-bottom: 1px solid var(--border); padding-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
     .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
     .full { grid-column: 1 / -1; }
     label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; color: #334155; }
@@ -22,12 +23,21 @@
     button { padding: 10px 18px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
     .btn-primary { background: var(--navy); color: #fff; }
     .btn-primary:hover { opacity: 0.92; }
+    .btn-warning { background: var(--gold); color: #023E5A; }
+    .btn-secondary { background: #E2E8F0; color: #334155; }
     .btn-export { background: var(--gold); color: #023E5A; }
+    .btn-sm { padding: 5px 10px; font-size: 0.78rem; border-radius: 4px; }
+    .btn-edit { background: #E0F2FE; color: #0369A1; }
+    .btn-edit:hover { background: #BAE6FD; }
+    .btn-del { background: #FEE2E2; color: var(--red); }
+    .btn-del:hover { background: #FECACA; }
     table { width: 100%; border-collapse: collapse; font-size: 0.86rem; margin-top: 10px; }
     th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
     th { background: #EEF3F8; color: var(--navy); }
     .badge { padding: 3px 8px; border-radius: 4px; font-size: 0.78rem; font-weight: 600; background: #E0F2FE; color: #0369A1; }
+    .edit-badge { background: #FEF3C7; color: #92400E; padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; }
     .hint { font-size: 0.78rem; color: #64748B; margin-top: 4px; }
+    .action-cell { white-space: nowrap; display: flex; gap: 6px; }
 
     /* Panel Statistik SKS */
     .sks-panel { margin-top: 16px; background: #F8FAFC; border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
@@ -99,9 +109,12 @@
     </div>
   </div>
 
-  <!-- Formulir Input Log -->
-  <div class="card">
-    <h2>2. Input Log Harian</h2>
+  <!-- Formulir Input / Edit Log -->
+  <div class="card" id="formCard">
+    <h2>
+      <span id="formTitle">2. Input Log Harian</span>
+      <span id="editBadge" class="edit-badge" style="display:none;">Mode Edit Aktif</span>
+    </h2>
     <form id="logForm" onsubmit="submitLog(event)">
       <div class="grid-form">
         <div>
@@ -136,6 +149,7 @@
       </div>
       <div class="actions">
         <button type="submit" class="btn-primary" id="btnSubmit">Simpan ke Spreadsheet</button>
+        <button type="button" class="btn-secondary" id="btnCancelEdit" style="display:none;" onclick="cancelEdit()">Batal Edit</button>
       </div>
     </form>
   </div>
@@ -157,10 +171,11 @@
             <th>tipe</th>
             <th>lokasi</th>
             <th>keterangan</th>
+            <th>aksi</th>
           </tr>
         </thead>
         <tbody id="logTableBody">
-          <tr><td colspan="7" style="text-align:center;">Memuat data...</td></tr>
+          <tr><td colspan="8" style="text-align:center;">Memuat data...</td></tr>
         </tbody>
       </table>
     </div>
@@ -171,6 +186,7 @@
   const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbweKt3kXtTKpdKiwpkrFZSHKzII5oaA-AVzbzBWlDznpnT9sQfWlXC5JNFDYRcMvVA9/exec';
   const HOURS_PER_SKS = 45;
   let currentLogs = [];
+  let editingRowNumber = null;
 
   document.getElementById('tanggal').valueAsDate = new Date();
 
@@ -236,6 +252,7 @@
   }
 
   function handleActivityChange() {
+    cancelEdit();
     const sel = document.getElementById('aktivitasSelect').value;
     document.getElementById('newActivityBox').style.display = (sel === '__NEW__') ? 'block' : 'none';
     loadSavedTargetSks();
@@ -247,10 +264,70 @@
     }
   }
 
+  function startEdit(index) {
+    const item = currentLogs[index];
+    if (!item) return;
+
+    editingRowNumber = item.rowNumber;
+    document.getElementById('tanggal').value = item.tanggal;
+    document.getElementById('waktu_mulai').value = item.waktu_mulai;
+    document.getElementById('waktu_selesai').value = item.waktu_selesai;
+    document.getElementById('tipe').value = item.tipe;
+    document.getElementById('lokasi').value = item.lokasi;
+    document.getElementById('keterangan').value = item.keterangan;
+
+    document.getElementById('formCard').classList.add('editing-mode');
+    document.getElementById('formTitle').textContent = `2. Edit Log Harian (${item.tanggal})`;
+    document.getElementById('editBadge').style.display = 'inline-block';
+    const btnSubmit = document.getElementById('btnSubmit');
+    btnSubmit.textContent = 'Simpan Perubahan';
+    btnSubmit.className = 'btn-warning';
+    document.getElementById('btnCancelEdit').style.display = 'inline-block';
+
+    document.getElementById('formCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function cancelEdit() {
+    editingRowNumber = null;
+    document.getElementById('formCard').classList.remove('editing-mode');
+    document.getElementById('formTitle').textContent = '2. Input Log Harian';
+    document.getElementById('editBadge').style.display = 'none';
+    const btnSubmit = document.getElementById('btnSubmit');
+    btnSubmit.textContent = 'Simpan ke Spreadsheet';
+    btnSubmit.className = 'btn-primary';
+    document.getElementById('btnCancelEdit').style.display = 'none';
+    document.getElementById('keterangan').value = '';
+    document.getElementById('tanggal').valueAsDate = new Date();
+  }
+
+  async function deleteLog(index) {
+    const item = currentLogs[index];
+    if (!item) return;
+    if (!confirm(`Hapus log tanggal ${item.tanggal} (${item.keterangan.slice(0, 40)}...)?`)) return;
+
+    if (editingRowNumber === item.rowNumber) cancelEdit();
+
+    try {
+      await fetch(SCRIPT_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'delete',
+          sheetName: getActiveSheetName(),
+          rowNumber: item.rowNumber
+        })
+      });
+      setTimeout(() => loadLogs(), 1500);
+    } catch (err) {
+      alert('Gagal menghapus log.');
+    }
+  }
+
   async function loadLogs() {
     const sheetName = getActiveSheetName();
     const tbody = document.getElementById('logTableBody');
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Memuat data...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;">Memuat data...</td></tr>';
 
     try {
       const res = await fetch(`${SCRIPT_URL}?sheetName=${encodeURIComponent(sheetName)}`);
@@ -259,11 +336,11 @@
       updateSksSummary();
 
       if (currentLogs.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Belum ada log pada aktivitas ini.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;">Belum ada log pada aktivitas ini.</td></tr>';
         return;
       }
 
-      tbody.innerHTML = currentLogs.map(row => {
+      tbody.innerHTML = currentLogs.map((row, idx) => {
         const dur = parseDurationHours(row.waktu_mulai, row.waktu_selesai);
         return `
           <tr>
@@ -274,22 +351,31 @@
             <td><span class="badge">${row.tipe}</span></td>
             <td>${row.lokasi}</td>
             <td>${row.keterangan}</td>
+            <td>
+              <div class="action-cell">
+                <button type="button" class="btn-sm btn-edit" onclick="startEdit(${idx})">Edit</button>
+                <button type="button" class="btn-sm btn-del" onclick="deleteLog(${idx})">Hapus</button>
+              </div>
+            </td>
           </tr>
         `;
       }).join('');
     } catch (err) {
       updateSksSummary();
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:red;">Gagal memuat data. Pastikan Web App Apps Script sudah diotorisasi.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:red;">Gagal memuat data. Pastikan Web App Apps Script sudah diotorisasi.</td></tr>';
     }
   }
 
   async function submitLog(e) {
     e.preventDefault();
     const btn = document.getElementById('btnSubmit');
+    const isEdit = editingRowNumber !== null;
     btn.disabled = true;
-    btn.textContent = 'Menyimpan...';
+    btn.textContent = isEdit ? 'Memperbarui...' : 'Menyimpan...';
 
     const payload = {
+      action: isEdit ? 'update' : 'create',
+      rowNumber: editingRowNumber,
       sheetName: getActiveSheetName(),
       tanggal: document.getElementById('tanggal').value,
       waktu_mulai: document.getElementById('waktu_mulai').value,
@@ -306,7 +392,7 @@
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
       });
-      document.getElementById('keterangan').value = '';
+      cancelEdit();
       setTimeout(() => loadLogs(), 1500);
     } catch (err) {
       alert('Terjadi kesalahan saat menyimpan log.');
@@ -321,7 +407,6 @@
       alert('Tidak ada data untuk diekspor.');
       return;
     }
-    // Tetap mengekspor persis 6 kolom sesuai standar Smart Auto-Log
     const headers = ['tanggal', 'waktu_mulai', 'waktu_selesai', 'tipe', 'lokasi', 'keterangan'];
     const csvRows = [headers.join(',')];
 
