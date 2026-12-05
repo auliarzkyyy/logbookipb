@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Staging Log Aktivitas - Student Portal IPB</title>
   <style>
-    :root { --navy: #023E5A; --gold: #FEC00F; --bg: #F4F7FA; --card: #FFFFFF; --border: #DCE3EC; }
+    :root { --navy: #023E5A; --gold: #FEC00F; --bg: #F4F7FA; --card: #FFFFFF; --border: #DCE3EC; --green: #16A34A; }
     * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
     body { margin: 0; background: var(--bg); color: #1E293B; }
     header { background: var(--navy); color: #fff; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 4px solid var(--gold); }
@@ -28,32 +28,73 @@
     th { background: #EEF3F8; color: var(--navy); }
     .badge { padding: 3px 8px; border-radius: 4px; font-size: 0.78rem; font-weight: 600; background: #E0F2FE; color: #0369A1; }
     .hint { font-size: 0.78rem; color: #64748B; margin-top: 4px; }
+
+    /* Panel Statistik SKS */
+    .sks-panel { margin-top: 16px; background: #F8FAFC; border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+    .sks-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 12px; }
+    .stat-box { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
+    .stat-label { font-size: 0.76rem; color: #64748B; font-weight: 600; text-transform: uppercase; }
+    .stat-val { font-size: 1.15rem; font-weight: 700; color: var(--navy); margin-top: 2px; }
+    .progress-wrap { width: 100%; height: 12px; background: #E2E8F0; border-radius: 999px; overflow: hidden; }
+    .progress-bar { height: 100%; width: 0%; background: var(--navy); transition: width 0.35s ease, background-color 0.35s ease; }
+    .progress-bar.done { background: var(--green); }
+    .progress-caption { display: flex; justify-content: space-between; font-size: 0.8rem; color: #475569; margin-top: 6px; font-weight: 600; }
   </style>
 </head>
 <body>
 
 <header>
   <h1>Log Aktivitas Mahasiswa (Staging Portal)</h1>
-  <span style="font-size: 0.82rem; opacity: 0.9;">Kompatibel CSV Smart Auto-Log</span>
+  <span style="font-size: 0.82rem; opacity: 0.9;">Ketentuan IPB: 1 SKS = 45 Jam</span>
 </header>
 
 <div class="container">
-  <!-- Panel Pilih Aktivitas -->
+  <!-- Panel Pilih Aktivitas & Target SKS -->
   <div class="card">
-    <h2>1. Pilih Kategori Aktivitas (Tab Spreadsheet)</h2>
+    <h2>1. Kategori Aktivitas & Target SKS</h2>
     <div class="grid-form">
       <div>
         <label for="aktivitasSelect">Aktivitas Tersimpan</label>
         <select id="aktivitasSelect" onchange="handleActivityChange()">
           <option value="PKL_PPKS">PKL - Pusat Penelitian Kelapa Sawit</option>
           <option value="Capstone_Industri">Capstone Industri</option>
-          <option value="Capstone_Pertanian">Capstone pertanian</option>
+          <option value="Capstone_Pertanian">Capstone Pertanian</option>
           <option value="__NEW__">+ Tambah Tab Aktivitas Baru...</option>
         </select>
       </div>
       <div id="newActivityBox" style="display:none;">
         <label for="newActivityName">Nama Tab Baru (Tanpa Spasi)</label>
         <input type="text" id="newActivityName" placeholder="Misal: Asisten_Praktikum">
+      </div>
+      <div>
+        <label for="targetSksInput">Kebutuhan SKS Aktivitas Ini</label>
+        <input type="number" id="targetSksInput" min="1" max="40" step="1" value="4" oninput="handleTargetSksChange()">
+        <div class="hint">1 SKS = 45 jam kerja terakumulasi.</div>
+      </div>
+    </div>
+
+    <!-- Ringkasan Capaian SKS -->
+    <div class="sks-panel">
+      <div class="sks-stats">
+        <div class="stat-box">
+          <div class="stat-label">SKS Terpenuhi</div>
+          <div class="stat-val" id="statSksDone">0.00 / 4 SKS</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Total Jam Terkumpul</div>
+          <div class="stat-val" id="statHoursDone">0.0 Jam</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Target & Sisa Jam</div>
+          <div class="stat-val" id="statHoursRemain">Sisa 180.0 Jam</div>
+        </div>
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-bar" id="sksProgressBar"></div>
+      </div>
+      <div class="progress-caption">
+        <span id="statPercentText">Progres: 0%</span>
+        <span id="statTargetText">Target: 180 Jam (4 SKS)</span>
       </div>
     </div>
   </div>
@@ -112,13 +153,14 @@
             <th>tanggal</th>
             <th>waktu_mulai</th>
             <th>waktu_selesai</th>
+            <th>durasi</th>
             <th>tipe</th>
             <th>lokasi</th>
             <th>keterangan</th>
           </tr>
         </thead>
         <tbody id="logTableBody">
-          <tr><td colspan="6" style="text-align:center;">Memuat data...</td></tr>
+          <tr><td colspan="7" style="text-align:center;">Memuat data...</td></tr>
         </tbody>
       </table>
     </div>
@@ -126,8 +168,8 @@
 </div>
 
 <script>
-  // GANTI URL DI BAWAH INI DENGAN URL WEB APP APPS SCRIPT MILIKMU
   const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbweKt3kXtTKpdKiwpkrFZSHKzII5oaA-AVzbzBWlDznpnT9sQfWlXC5JNFDYRcMvVA9/exec';
+  const HOURS_PER_SKS = 45;
   let currentLogs = [];
 
   document.getElementById('tanggal').valueAsDate = new Date();
@@ -140,39 +182,104 @@
     return sel;
   }
 
+  function loadSavedTargetSks() {
+    const sheetName = getActiveSheetName();
+    const saved = localStorage.getItem('target_sks_' + sheetName);
+    document.getElementById('targetSksInput').value = saved ? Number(saved) : 4;
+  }
+
+  function handleTargetSksChange() {
+    const sheetName = getActiveSheetName();
+    const val = Math.max(1, Number(document.getElementById('targetSksInput').value) || 1);
+    localStorage.setItem('target_sks_' + sheetName, val);
+    updateSksSummary();
+  }
+
+  function parseDurationHours(startStr, endStr) {
+    if (!startStr || !endStr) return 0;
+    const [sh, sm] = startStr.split(':').map(Number);
+    const [eh, em] = endStr.split(':').map(Number);
+    if (isNaN(sh) || isNaN(sm) || isNaN(eh) || isNaN(em)) return 0;
+    const diffMinutes = (eh * 60 + em) - (sh * 60 + sm);
+    return diffMinutes > 0 ? diffMinutes / 60 : 0;
+  }
+
+  function updateSksSummary() {
+    const targetSks = Math.max(1, Number(document.getElementById('targetSksInput').value) || 1);
+    const targetHours = targetSks * HOURS_PER_SKS;
+
+    let totalHours = 0;
+    currentLogs.forEach(row => {
+      totalHours += parseDurationHours(row.waktu_mulai, row.waktu_selesai);
+    });
+
+    const fulfilledSks = totalHours / HOURS_PER_SKS;
+    const remainingHours = Math.max(0, targetHours - totalHours);
+    const pct = Math.min(100, (totalHours / targetHours) * 100);
+
+    document.getElementById('statSksDone').textContent = `${fulfilledSks.toFixed(2)} / ${targetSks} SKS`;
+    document.getElementById('statHoursDone').textContent = `${totalHours.toFixed(1)} Jam`;
+    document.getElementById('statHoursRemain').textContent = remainingHours === 0
+      ? 'Target Terpenuhi!'
+      : `Sisa ${remainingHours.toFixed(1)} Jam`;
+
+    document.getElementById('statPercentText').textContent = `Progres: ${pct.toFixed(1)}%`;
+    document.getElementById('statTargetText').textContent = `Target: ${targetHours} Jam (${targetSks} SKS)`;
+
+    const bar = document.getElementById('sksProgressBar');
+    bar.style.width = `${pct}%`;
+    if (totalHours >= targetHours) {
+      bar.classList.add('done');
+    } else {
+      bar.classList.remove('done');
+    }
+  }
+
   function handleActivityChange() {
     const sel = document.getElementById('aktivitasSelect').value;
     document.getElementById('newActivityBox').style.display = (sel === '__NEW__') ? 'block' : 'none';
-    if (sel !== '__NEW__') loadLogs();
+    loadSavedTargetSks();
+    if (sel !== '__NEW__') {
+      loadLogs();
+    } else {
+      currentLogs = [];
+      updateSksSummary();
+    }
   }
 
   async function loadLogs() {
     const sheetName = getActiveSheetName();
     const tbody = document.getElementById('logTableBody');
-    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Memuat data...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Memuat data...</td></tr>';
 
     try {
       const res = await fetch(`${SCRIPT_URL}?sheetName=${encodeURIComponent(sheetName)}`);
       const json = await res.json();
       currentLogs = json.data || [];
+      updateSksSummary();
 
       if (currentLogs.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Belum ada log pada aktivitas ini.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Belum ada log pada aktivitas ini.</td></tr>';
         return;
       }
 
-      tbody.innerHTML = currentLogs.map(row => `
-        <tr>
-          <td>${row.tanggal}</td>
-          <td>${row.waktu_mulai}</td>
-          <td>${row.waktu_selesai}</td>
-          <td><span class="badge">${row.tipe}</span></td>
-          <td>${row.lokasi}</td>
-          <td>${row.keterangan}</td>
-        </tr>
-      `).join('');
+      tbody.innerHTML = currentLogs.map(row => {
+        const dur = parseDurationHours(row.waktu_mulai, row.waktu_selesai);
+        return `
+          <tr>
+            <td>${row.tanggal}</td>
+            <td>${row.waktu_mulai}</td>
+            <td>${row.waktu_selesai}</td>
+            <td><strong>${dur.toFixed(1)} jam</strong></td>
+            <td><span class="badge">${row.tipe}</span></td>
+            <td>${row.lokasi}</td>
+            <td>${row.keterangan}</td>
+          </tr>
+        `;
+      }).join('');
     } catch (err) {
-      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:red;">Gagal memuat data. Pastikan SCRIPT_URL sudah benar.</td></tr>';
+      updateSksSummary();
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:red;">Gagal memuat data. Pastikan Web App Apps Script sudah diotorisasi.</td></tr>';
     }
   }
 
@@ -193,7 +300,6 @@
     };
 
     try {
-      // Menggunakan text/plain agar terhindar dari preflight CORS Apps Script
       await fetch(SCRIPT_URL, {
         method: 'POST',
         mode: 'no-cors',
@@ -201,7 +307,7 @@
         body: JSON.stringify(payload)
       });
       document.getElementById('keterangan').value = '';
-      await loadLogs();
+      setTimeout(() => loadLogs(), 1500);
     } catch (err) {
       alert('Terjadi kesalahan saat menyimpan log.');
     } finally {
@@ -215,6 +321,7 @@
       alert('Tidak ada data untuk diekspor.');
       return;
     }
+    // Tetap mengekspor persis 6 kolom sesuai standar Smart Auto-Log
     const headers = ['tanggal', 'waktu_mulai', 'waktu_selesai', 'tipe', 'lokasi', 'keterangan'];
     const csvRows = [headers.join(',')];
 
@@ -232,6 +339,7 @@
     URL.revokeObjectURL(url);
   }
 
+  loadSavedTargetSks();
   loadLogs();
 </script>
 </body>
